@@ -1,10 +1,15 @@
 import requests
 from predictions import predict_match
 
-key2 = "***CLE_SUPPRIMEE***"
-key1 = "***CLE_SUPPRIMEE***"
-key = "***CLE_SUPPRIMEE***"
-key3 = "***CLE_SUPPRIMEE***"
+keys = ["***CLE_SUPPRIMEE***",
+        "***CLE_SUPPRIMEE***",
+        "***CLE_SUPPRIMEE***",
+        "***CLE_SUPPRIMEE***",
+        "***CLE_SUPPRIMEE***",
+        "***CLE_SUPPRIMEE***",
+        "***CLE_SUPPRIMEE***"
+        ]
+
 
 NAME_FIXES = {
     "Felix Auger Aliassime": "Auger-Aliassime F.",
@@ -56,8 +61,21 @@ roundCategories = {
     "Final": "The Final"
 }
 
-def getPredictionsOnDay(day, month, year, bankroll):
+def hasRequestFailed(json):
+    if "message" in json:
+        print(json["message"])
+        return True
+    
+    return False
+
+def getPredictionsOnDay(day, month, year, bankroll, keyId = 0):
     matchPredictions = []
+
+    if keyId >= len(keys):
+        return [{"Error": "All API keys exhausted"}]
+
+
+    key = keys[keyId]
     try:
         url = f"https://tennisapi1.p.rapidapi.com/api/tennis/category/3/events/{day}/{month}/{year}"
         headers = {
@@ -68,6 +86,9 @@ def getPredictionsOnDay(day, month, year, bankroll):
         r = requests.get(url, headers=headers)
         data = r.json()
 
+        if hasRequestFailed(data) and keyId < len(keys) - 1:
+            return getPredictionsOnDay(day, month, year, bankroll, keyId+1)
+
         urlW = f"https://tennisapi1.p.rapidapi.com/api/tennis/category/6/events/{day}/{month}/{year}"
         headersW = {
                     "x-rapidapi-host": "tennisapi1.p.rapidapi.com",
@@ -76,9 +97,15 @@ def getPredictionsOnDay(day, month, year, bankroll):
 
         rW = requests.get(urlW, headers=headersW)
         dataW = rW.json()
+
+        if hasRequestFailed(dataW)  and keyId < len(keys) - 1:
+            return getPredictionsOnDay(day, month, year, bankroll, keyId+1)
+
         # if data["message"]:
         #     print(data["message"])
         #     exit(1)
+
+        print("keyId :", keyId)
 
         for match in data["events"] + dataW["events"]:
             type = match["eventFilters"]["category"][0]
@@ -94,29 +121,40 @@ def getPredictionsOnDay(day, month, year, bankroll):
             groundType = surfaceCategories[match["groundType"].split(" ")[0]]
             tournamentLevel = tournamentCategories[match["eventFilters"]["tournament"][0]]
 
-            urlOdds = f"https://tennisapi1.p.rapidapi.com/api/tennis/event/{idMatch}/odds/1/featured"
-            headersOdds = {
-                        "x-rapidapi-host": "tennisapi1.p.rapidapi.com",
-                        "x-rapidapi-key": key
-                    }
-            
-            rOdds = requests.get(urlOdds, headers=headersOdds)
-            dataOdds = rOdds.json()
+            while True:
+                urlOdds = f"https://tennisapi1.p.rapidapi.com/api/tennis/event/{idMatch}/odds/1/featured"
+                headersOdds = {
+                            "x-rapidapi-host": "tennisapi1.p.rapidapi.com",
+                            "x-rapidapi-key": key
+                        }
+                
+                rOdds = requests.get(urlOdds, headers=headersOdds)
+                dataOdds = rOdds.json()
+
+                if not hasRequestFailed(dataOdds):
+                    break
+
+                keyId += 1
+                if keyId >= len(keys):
+                    return matchPredictions
+
+                key = keys[keyId]
+
             choices = dataOdds["featured"]["default"]["choices"]
             oddA = round(1.0 + eval(choices[0]["fractionalValue"]), 2)
             oddB = round(1.0 + eval(choices[1]["fractionalValue"]), 2)
 
             print(playerA, "vs", playerB, "[", tournamentLevel, ",", roundName, "on", groundType, "] Cotes :", oddA, "|", oddB)
             matchPredictions.append(predict_match(playerA, playerB, groundType, oddA, oddB, tournamentLevel, roundName, bankroll=bankroll))
-            print("append")
 
         # print(matchPredictions)
-    except Exception:
-        print(data)
-    finally:
+    except Exception as e:
         matchPredictions.append({"Error": "Problem in main loop"})
-        return matchPredictions
+
+
+
+    return matchPredictions
         
 
 
-getPredictionsOnDay(30, 1, 2026, 10)
+# getPredictionsOnDay(30, 1, 2026, 10)
