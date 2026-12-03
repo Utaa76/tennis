@@ -1,15 +1,10 @@
+import os
 import requests
 from predictions import predict_match
 import traceback
 
-keys = ["***CLE_SUPPRIMEE***",
-        "***CLE_SUPPRIMEE***",
-        "***CLE_SUPPRIMEE***",
-        "***CLE_SUPPRIMEE***",
-        "***CLE_SUPPRIMEE***",
-        "***CLE_SUPPRIMEE***",
-        "***CLE_SUPPRIMEE***"
-        ]
+# Clés RapidAPI lues depuis l'environnement : RAPIDAPI_KEYS="cle1,cle2,..."
+keys = [k.strip() for k in os.environ.get("RAPIDAPI_KEYS", "").split(",") if k.strip()]
 
 
 NAME_FIXES = {
@@ -93,11 +88,11 @@ def getPredictionsOnDay(day, month, year, bankroll, keyId=0):
         try:
             data = r.json()
         except ValueError:
-            print(f"JSONDecodeError avec la clé {key}, essai avec la suivante...")
+            print(f"JSONDecodeError avec la clé n°{keyId}, essai avec la suivante...")
             return getPredictionsOnDay(day, month, year, bankroll, keyId + 1)
 
         if "message" in data:
-            print(f"Erreur API avec la clé {key} : {data['message']}")
+            print(f"Erreur API avec la clé n°{keyId} : {data['message']}")
             return getPredictionsOnDay(day, month, year, bankroll, keyId + 1)
 
         # --- Womens ---
@@ -107,11 +102,11 @@ def getPredictionsOnDay(day, month, year, bankroll, keyId=0):
         try:
             dataW = rW.json()
         except ValueError:
-            print(f"JSONDecodeError (Womens) avec la clé {key}, essai avec la suivante...")
+            print(f"JSONDecodeError (Womens) avec la clé n°{keyId}, essai avec la suivante...")
             return getPredictionsOnDay(day, month, year, bankroll, keyId + 1)
 
         if "message" in dataW:
-            print(f"Erreur API (Womens) avec la clé {key} : {dataW['message']}")
+            print(f"Erreur API (Womens) avec la clé n°{keyId} : {dataW['message']}")
             return getPredictionsOnDay(day, month, year, bankroll, keyId + 1)
 
         # --- Boucle sur les matchs ---
@@ -136,7 +131,7 @@ def getPredictionsOnDay(day, month, year, bankroll, keyId=0):
                 rOdds = requests.get(urlOdds, headers=headers, timeout=10)
 
                 if rOdds.status_code != 200:
-                    print(f"HTTP {rOdds.status_code} avec la clé {key}")
+                    print(f"HTTP {rOdds.status_code} avec la clé n°{keyId}")
                     keyId += 1
                     if keyId >= len(keys):
                         return matchPredictions
@@ -146,7 +141,7 @@ def getPredictionsOnDay(day, month, year, bankroll, keyId=0):
                 try:
                     dataOdds = rOdds.json()
                 except ValueError:
-                    print(f"JSONDecodeError (Odds) avec la clé {key}, essai avec la suivante...")
+                    print(f"JSONDecodeError (Odds) avec la clé n°{keyId}, essai avec la suivante...")
                     keyId += 1
                     if keyId >= len(keys):
                         return matchPredictions
@@ -155,7 +150,7 @@ def getPredictionsOnDay(day, month, year, bankroll, keyId=0):
                     continue
 
                 if "message" in dataOdds:
-                    print(f"Erreur API (Odds) avec la clé {key} : {dataOdds['message']}")
+                    print(f"Erreur API (Odds) avec la clé n°{keyId} : {dataOdds['message']}")
                     keyId += 1
                     if keyId >= len(keys):
                         return matchPredictions
@@ -176,7 +171,7 @@ def getPredictionsOnDay(day, month, year, bankroll, keyId=0):
             )
 
     except requests.exceptions.RequestException as e:
-        print(f"Erreur requête HTTP avec la clé {key} : {e}")
+        print(f"Erreur requête HTTP avec la clé n°{keyId} : {e}")
         return getPredictionsOnDay(day, month, year, bankroll, keyId + 1)
     except Exception as e:
         print(f"Erreur inattendue : {e}")
