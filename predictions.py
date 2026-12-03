@@ -2,12 +2,12 @@ import numpy as np
 import pandas as pd
 import joblib
 
-modelLGBM = joblib.load("modeleLGBM_tennis_2024-20.pkl")
-iso = joblib.load("calibrateur-20.pkl")
-modelLGBMfinal = joblib.load("modeleLGBM_tennis_2025-20.pkl")
+modelLGBM = joblib.load("model_final-20.pkl")
+modelLGBMfinal = joblib.load("model_final-20.pkl")
+iso = joblib.load("calibrateur_platt-20.pkl")
 player_stats = joblib.load("players_stats.pkl")
 match_df = joblib.load("match_df.pkl")
-match_df_test = match_df[match_df['Date'] >= '2024-01-01']
+match_df_test = match_df[match_df['Date'] >= '2025-01-01']
 h2h = joblib.load("h2h.pkl")
 h2h_surface = joblib.load("h2h_surface.pkl")
 
@@ -172,11 +172,10 @@ def build_upcoming_dataset(upcoming_matches_df, player_stats):
 
     return pd.DataFrame(records)
 
-def predict_proba_calibrated(model, X):
-    raw = model.predict(X)
-    clipped = np.clip(raw, 0, 1)
-    calibrated = iso.predict(clipped)
-    return calibrated
+# def predict_proba_calibrated(model, X):
+#     raw = model.predict_proba(X)[:, 1]   # proba classe 1
+#     calibrated = iso.transform(raw)       # iso.transform, pas predict
+#     return calibrated
 
 def remove_margin(odds_list):
     implied_probs = [1/o for o in odds_list]
@@ -244,13 +243,6 @@ def predict_match(
         f'{B}': statsB
     })
 
-    # print(df_stats)
-
-    if statsB[f'elo_{surface.lower()}'] > statsA[f'elo_{surface.lower()}']:
-        A, B = B, A
-        statsA, statsB = statsB, statsA
-        cote_A, cote_B = cote_B, cote_A
-
     # ---------- H2H ----------
     # H2H global
     h2h_A_vs_B = h2h[(A, B)]
@@ -294,7 +286,7 @@ def predict_match(
 
     # ---------- probabilités modèles ----------
     # probaLGBM = modelLGBMfinal.predict_proba(feat)[0, 1] # mettre modelLGBMfinal !!!
-    probaLGBM = predict_proba_calibrated(modelLGBM, feat)[0]
+    probaLGBM = modelLGBM.predict_proba(feat)[0, 1]
 
     probA = probaLGBM
     probB = 1 - probA
@@ -323,7 +315,7 @@ def predict_match(
         return None
 
     # ---------- Kelly ----------
-    mise = kelly * bankroll
+    mise = kelly * bankroll * 0.25
     if mise < 0.1:
         print(f"\t⚠️ \033[91m Mise ({mise:.2f} €) trop faible, aucun pari. 💸\033[0m")
         print("\n")
@@ -377,6 +369,7 @@ def evaluate_bets_online(dataset, bankroll=100, min_ev=0.1):
         oddA, oddB = lst[0], lst[1]
         unfairOdds = apply_margin([oddA, oddB])
         unfairOddA, unfairOddB = unfairOdds[0], unfairOdds[1]
+        bookOddA, bookOddB = coteA, coteB
 
         if np.isnan(coteA) or np.isnan(coteB):
             continue
@@ -386,8 +379,14 @@ def evaluate_bets_online(dataset, bankroll=100, min_ev=0.1):
             'elo_surface_diff', 
             'winrate_diff', 
             'surface_winrate_diff',
+            'wrlast5_diff',
             'wrlast50_diff',
             'wrlast100_diff',
+            'recent_decider_diff',
+            'rest_days_diff',
+            'sets_last_match_diff',
+            'matches_7d_diff',
+            'tournament_winrate_diff',
             'h2h_diff', 
             'h2h_surface_diff', 
             'odds-ratio', 
@@ -408,7 +407,7 @@ def evaluate_bets_online(dataset, bankroll=100, min_ev=0.1):
         # Récupère les scores bruts (logits)
         # p_raw = modelLGBM.predict(X)[0]
         # p_cal = p_raw
-        probA = predict_proba_calibrated(modelLGBM, X)[0]
+        probA = modelLGBM.predict_proba(X)[0, 1]
         probB = 1 - probA
 
         evA = (probA * (unfairOddA - 1)) - (1 - probA)
@@ -420,12 +419,12 @@ def evaluate_bets_online(dataset, bankroll=100, min_ev=0.1):
         if (evA > evB):
             proba_effective = probA
             player_pred = playerA
-            cote_pred = unfairOddA
+            cote_pred = bookOddA
             ev = evA
         else:
             proba_effective = probB
             player_pred = playerB
-            cote_pred = unfairOddB
+            cote_pred = bookOddB
             ev = evB
 
         if (player_pred == playerA and get_player_stats(playerB, player_stats)['rank'] <= 5) or (player_pred == playerB and get_player_stats(playerA, player_stats)['rank'] <= 5):
@@ -1098,7 +1097,7 @@ import matplotlib.pyplot as plt
 # upcoming_df['Surface'] = 'Grass'
 # upcoming_df['Series'] = 'Grand Slam'
 
-# simulation_paris_2025()
+simulation_paris_2025()
 
 # predict_match("Bonzi B.", "Rinderknech A.", "Hard", 1.74, 2.05, 'Grand Slam', '3rd Round', ev_comparison=True, bankroll=17)
 # predict_match("Lehecka J.", "Collignon R.", "Hard", 1.12, 6, 'Grand Slam', '3rd Round', ev_comparison=True, bankroll=17)
